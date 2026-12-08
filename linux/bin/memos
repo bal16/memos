@@ -31,7 +31,7 @@ Usage:
   memos "text"               Shorthand quick-create (instant, local-first)
   echo "text" | memos new    Create a new note from stdin
 
-  memos list [--remote]      List notes (local mirror by default)
+  memos list [--remote] [--asc]  List notes, newest first (local mirror by default)
   memos read <ref>           Show a note (uid/name/filename/prefix match)
   memos edit <ref>           Edit a note locally and push update
   memos rm <ref>             Delete a note (alias: delete)
@@ -699,25 +699,39 @@ pull_memos() {
 list_local() {
   ensure_dirs
   shopt -s nullglob
-  local f count=0
+  local f count=0 order="${1:-desc}" rows=()
   for f in "$MIRROR_DIR"/*.md; do
     read_mirror_file "$f" || continue
-    local preview
+    local preview ts
     preview=$(printf '%s' "$RM_CONTENT" | tr '\n' ' ' | cut -c1-80)
-    printf '%s\t%s\t%s\t%s\n' "${RM_UPDATE:-$RM_CREATE}" "${RM_UID}" "${RM_VIS:-}" "$preview"
+    ts="${RM_UPDATE:-$RM_CREATE}"
+    [[ -n "$ts" ]] || ts="0000-00-00T00:00:00Z"
+    rows+=("$ts"$'\t'"${RM_UID}"$'\t'"${RM_VIS:-}"$'\t'"$preview")
     count=$((count + 1))
   done
   shopt -u nullglob
-  [[ $count -gt 0 ]] || echo "No local mirrored notes. Run: memos pull" >&2
+  if [[ $count -eq 0 ]]; then
+    echo "No local mirrored notes. Run: memos pull" >&2
+    return 0
+  fi
+  if [[ "$order" == "asc" ]]; then
+    printf '%s\n' "${rows[@]}" | LC_ALL=C sort
+  else
+    printf '%s\n' "${rows[@]}" | LC_ALL=C sort -r
+  fi
 }
 
 list_remote() {
   ensure_dirs
   require_auth
   need_tools
-  local all m
+  local all order="${1:-desc}"
   all="$(api_list_memos)" || die "Failed to list remote memos"
-  printf '%s' "$all" | jq -r '.[] | [(.updateTime // .createTime // ""), (.name // ""), (.visibility // ""), ((.content // "") | gsub("\n"; " ") | .[0:80])] | @tsv'
+  if [[ "$order" == "asc" ]]; then
+    printf '%s' "$all" | jq -r 'sort_by(.updateTime // .createTime // "") | .[] | [(.updateTime // .createTime // ""), (.name // ""), (.visibility // ""), ((.content // "") | gsub("\n"; " ") | .[0:80])] | @tsv'
+  else
+    printf '%s' "$all" | jq -r 'sort_by(.updateTime // .createTime // "") | reverse | .[] | [(.updateTime // .createTime // ""), (.name // ""), (.visibility // ""), ((.content // "") | gsub("\n"; " ") | .[0:80])] | @tsv'
+  fi
 }
 
 read_note() {
@@ -1328,7 +1342,7 @@ _memos() {
     args)
       case $words[1] in
         completion) _values 'shell' bash zsh fish ;;
-        list) _values 'opts' '--remote[List from API]' ;;
+        list) _values 'opts' '--remote[List from API]' '--asc[Oldest first]' '--desc[Newest first (default)]' ;;
         read|edit|rm|delete|resolve)
           local -a notes
           local ndir="${MEMOS_NOTES_DIR:-$HOME/notes/memos}/notes"
@@ -1369,6 +1383,8 @@ complete -c memos -n "__fish_use_subcommand" -a "completion" -d "Print shell com
 complete -c memos -n "__fish_use_subcommand" -a "help" -d "Show help"
 complete -c memos -n "__fish_seen_subcommand_from completion" -a "bash zsh fish"
 complete -c memos -n "__fish_seen_subcommand_from list" -l remote -d "List from API"
+complete -c memos -n "__fish_seen_subcommand_from list" -l asc -d "Oldest first"
+complete -c memos -n "__fish_seen_subcommand_from list" -l desc -d "Newest first (default)"
 complete -c memo-quick -w memos
 complete -c memo-nvim -w memos
 EOF
@@ -1409,7 +1425,17 @@ main() {
       ;;
     list)
       shift
-      if [[ "${1:-}" == "--remote" ]]; then list_remote; else list_local; fi
+      local remote=0 list_order="desc"
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --remote) remote=1 ;;
+          --asc | --oldest) list_order="asc" ;;
+          --desc | --newest) list_order="desc" ;;
+          *) die "Unknown option for list: $1" ;;
+        esac
+        shift
+      done
+      if [[ $remote -eq 1 ]]; then list_remote "$list_order"; else list_local "$list_order"; fi
       exit 0
       ;;
     read)

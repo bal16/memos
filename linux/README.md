@@ -44,7 +44,7 @@ memos add [--sync] "hi"   # quick-create (--sync waits for remote ID)
 echo "note" | memos add
 
 memos pull                 # pull remote memos into local mirror
-memos list                 # list local mirror (or --remote)
+memos list [--asc]         # list local mirror, newest first (or --remote)
 memos read <ref>           # show note (uid/name/prefix)
 memos edit <ref>           # edit in $EDITOR and push update
 memos rm <ref>             # delete note (alias: delete)

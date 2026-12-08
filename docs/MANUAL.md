@@ -63,8 +63,8 @@ memos "text"               # shorthand quick-create (instant local-first)
 echo "text" | memos add
 
 memos pull                 # pull remote memos into local mirror
-memos list                 # list local mirror
-memos list --remote        # list from API
+memos list [--asc]         # list local mirror (newest first; --asc = oldest first)
+memos list --remote [--asc] # list from API (newest first; --asc = oldest first)
 memos read <ref>           # show note (uid, name, filename, or prefix match)
 memos edit <ref>           # edit in $EDITOR and push update (or queue)
 memos rm <ref>             # delete note locally and remotely (alias: delete)
@@ -114,7 +114,7 @@ memos completion fish | source
 ### Behavior
 - **Create (quick-capture):** by default `MEMOS_QUICK_MODE=local` for instant UX — `memos add/"text"` (and `memos new <text>`) saves to a local `local-*` mirror entry, queues a `create` op, returns immediately, and triggers a background flush (with `memo-sync.timer` as fallback). Use `--sync` (or `MEMOS_QUICK_MODE=sync`) to wait for remote creation and get a stable remote ID immediately. On flush/sync success the `local-*` entry is reconciled to the remote ID/metadata. Editor-only `memos`/`memos new` (no text) follows the same mode for saving after edit.
 - **Pull:** `memos pull` fetches memos from API and writes/updates mirror files + state (cloud treated as authoritative source for pulled records).
-- **List/Read:** `memos list` reads local mirror; `memos read <ref>` resolves by uid/name/filename/prefix from mirror.
+- **List/Read:** `memos list` reads local mirror, `memos list --remote` reads the API; both sort by `updateTime` (fallback `createTime`) **newest first** by default, with `--asc`/`--oldest` and `--desc`/`--newest` to control order. `memos read <ref>` resolves by uid/name/filename/prefix from mirror.
 - **Edit:** `memos edit <ref>` opens content in `$EDITOR`; on change updates local mirror and attempts API update (`PATCH`), else queues `update` op.
 - **Delete:** `memos rm <ref>` (or `delete`) removes the note locally and attempts remote delete (`DELETE`), else queues a `delete` op. `memos pull` detects notes deleted remotely (that were previously synced): removes them locally if clean, but keeps local copy and marks conflict (`remoteDeleted`) if locally modified.
 - **Push/Flush/Sync:** `memos push` = detect/push dirty mirror notes (content/metadata) + flush outbound queue (no pull). `memos flush` = flush outbound queue only. `memos sync` = push local changes (`push_dirty_notes` + queue) + `pull`. `memo-sync.timer` runs `memos sync` periodically.
